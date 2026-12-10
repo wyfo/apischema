@@ -246,8 +246,6 @@ class SchemaBuilder(
     RecursiveConversionsVisitor[Conv, TypeFactory[GraphQLTp]],
     ObjectVisitor[TypeFactory[GraphQLTp]],
 ):
-    types: Tuple[Type[graphql.GraphQLType], ...]
-
     def __init__(
         self,
         aliaser: Aliaser,
@@ -482,8 +480,6 @@ class InputSchemaBuilder(
     DeserializationVisitor[TypeFactory[graphql.GraphQLInputType]],
     DeserializationObjectVisitor[TypeFactory[graphql.GraphQLInputType]],
 ):
-    types = graphql.type.definition.graphql_input_types
-
     def _field(
         self, tp: AnyType, field: ObjectField
     ) -> Lazy[graphql.GraphQLInputField]:
@@ -563,8 +559,6 @@ class OutputSchemaBuilder(
     SerializationVisitor[TypeFactory[graphql.GraphQLOutputType]],
     SerializationObjectVisitor[TypeFactory[graphql.GraphQLOutputType]],
 ):
-    types = graphql.type.definition.graphql_output_types
-
     def __init__(
         self,
         aliaser: Aliaser,
