@@ -3,10 +3,11 @@ from datetime import date
 from typing import Any, Dict, Mapping, TypedDict
 
 import pytest
+from typing_extensions import NotRequired, Required
 
 from apischema import ValidationError, deserialize, serialize
 from apischema.json_schema import deserialization_schema, serialization_schema
-from apischema.metadata import flatten
+from apischema.metadata import alias, flatten
 from apischema.typing import Annotated
 
 if sys.version_info < (3, 9):
@@ -62,6 +63,37 @@ def test_typed_dict():
     with pytest.raises(ValidationError):
         assert deserialize(TD3, {})
     assert serialize(TD1, {"key1": ""}) == {"key1": ""}
+
+
+class Total(TypedDict):
+    count: "NotRequired[int]"
+
+
+class Partial(TypedDict, total=False):
+    count: 'Required[Annotated[int, alias("n")]]'
+    start: NotRequired[Annotated[date, alias("from")]]
+
+
+def test_not_required():
+    schema = deserialization_schema(Total)
+    assert schema == serialization_schema(Total)
+    assert schema["properties"]["count"] == {"type": "integer"}
+    assert "required" not in schema
+    assert deserialize(Total, {}) == {}
+    with pytest.raises(ValidationError):
+        deserialize(Total, {"count": None})
+
+
+def test_required_with_annotations():
+    schema = deserialization_schema(Partial)
+    assert schema == serialization_schema(Partial)
+    assert schema["required"] == ["n"]
+    with pytest.raises(ValidationError):
+        deserialize(Partial, {})
+    data = {"n": 0, "from": "1970-01-01"}
+    obj = deserialize(Partial, data)
+    assert obj == {"count": 0, "start": date(1970, 1, 1)}
+    assert serialize(Partial, obj) == data
 
 
 class SimpleAdditional(TypedDict):

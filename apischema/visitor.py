@@ -34,7 +34,14 @@ from apischema.typing import (
     is_union,
     resolve_type_hints,
 )
-from apischema.utils import PREFIX, get_origin_or_type, has_type_vars
+from apischema.utils import (
+    PREFIX,
+    get_args2,
+    get_origin2,
+    get_origin_or_type,
+    has_type_vars,
+    keep_annotations,
+)
 
 try:
     from apischema.typing import Annotated
@@ -75,6 +82,34 @@ def dataclass_types_and_fields(
             fields.append(field)
     # Use immutable return because of cache
     return MappingProxyType(types), tuple(fields), tuple(init_fields)
+
+
+def typed_dict_types_and_keys(
+    tp: AnyType,
+) -> Tuple[Mapping[str, AnyType], Collection[str]]:
+    types = resolve_type_hints(tp)
+    if not hasattr(tp, "__required_keys__"):  # Python 3.8
+        return types, ()
+    required_keys = set(tp.__required_keys__)
+    try:
+        from typing import NotRequired, Required
+    except ImportError:
+        try:
+            from typing_extensions import NotRequired, Required
+        except ImportError:
+            return types, required_keys
+
+    # Postponed annotations can leave __required_keys__ out of date.
+    for name, hint in types.items():
+        qualifier = get_origin2(hint)
+        if qualifier is Required:
+            required_keys.add(name)
+        elif qualifier is NotRequired:
+            required_keys.discard(name)
+        else:
+            continue
+        types[name] = keep_annotations(get_args2(hint)[0], hint)
+    return types, required_keys
 
 
 class Unsupported(TypeError):
@@ -190,8 +225,7 @@ class Visitor(Generic[Result]):
                     types = {f: Any for f in origin._fields}  # noqa: E501
                 return self.named_tuple(origin, types, origin._field_defaults)
         if is_typed_dict(origin):
-            required_keys = getattr(origin, "__required_keys__", ())  # py38
-            return self.typed_dict(origin, resolve_type_hints(origin), required_keys)
+            return self.typed_dict(origin, *typed_dict_types_and_keys(origin))
         if is_literal_string(origin):
             return self.primitive(str)
         if is_type_var(origin):
